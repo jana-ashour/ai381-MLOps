@@ -31,4 +31,38 @@ docker build -t churn-api:local . && docker run --rm -p 8000:8000 churn-api:loca
 | `.github/workflows/deploy-azure.yml.example` | The Azure option, switched off until you rename it |
 | `MODEL_SELECTION.md` | The template for your decision |
 
+## Lab 4: the deployment as code (Terraform, local path)
+
+The Lab 3 champion image now runs from `infra-local/` with Terraform instead of `docker compose`.
+
+| File | What it holds |
+|---|---|
+| `infra-local/versions.tf` | Terraform 1.9 or newer, the `kreuzwerker/docker` provider, where the state lives |
+| `infra-local/variables.tf` | Every input (names, image, tag, ports, memory, health path), with validation |
+| `infra-local/main.tf` | A network, the image from GHCR, and the container with a health check, a memory cap and `restart: unless-stopped`. Labels `owner`, `course` and `lab` on everything |
+| `infra-local/outputs.tf` | `app_url`, `health_url`, the container name and the exact image tag that runs |
+| `infra-local/.terraform.lock.hcl` | The exact provider version and checksums, so CI and my laptop use the same provider |
+| `.github/workflows/terraform-local.yml` | On every pull request: `fmt`, `validate`, a Trivy scan and the plan posted as a comment |
+
+```bash
+cd infra-local
+cp terraform.tfvars.example terraform.tfvars     # not committed
+terraform init
+terraform fmt -check && terraform validate && terraform plan -out=tfplan
+terraform apply tfplan
+curl -s "$(terraform output -raw health_url)"
+bash ../scripts/smoke_test.sh "$(terraform output -raw app_url)"
+```
+
+State is a local file (`terraform.tfstate`), ignored by Git together with `*.tfvars` and plans.
+
+**Drift:** a change made outside Terraform (`docker update --memory 256m ...`, or deleting the container in Docker Desktop) shows up in `terraform plan`, and `terraform apply` puts back what Git says.
+
+**Destroy and rebuild** (`terraform destroy`, then one `terraform apply`, timed until `/health` answers), measured on my laptop on 9 Dec 2026:
+
+| Rebuild | Time |
+|---|---|
+| Image already on the laptop (`keep_locally = true`) | 9.0 s |
+| Cold, image pulled again from GHCR | 38.8 s (33 s of it is the pull) |
+
 
