@@ -19,3 +19,12 @@ infra/backend.hcl
 infra/terraform.tfvars
 infra/tfplan
 .ipynb_checkpoints/
+# Terraform (Lab 4): never commit state, variable values, plans or provider downloads
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+tfplan
+*.tfplan
+backend.hcl
+crash.log

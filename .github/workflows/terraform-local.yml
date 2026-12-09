@@ -1,0 +1,89 @@
+# Lab 4, local path: check every infrastructure change before it reaches main.
+# Pull request and push to main: fmt, validate, a Trivy security scan and a plan of infra-local/.
+# On a pull request the plan is posted as a comment, so it is reviewed before the merge.
+# Apply runs on my laptop (GitHub cannot reach my Docker), so there is no apply job here.
+# Every third-party action is pinned to a full commit SHA (a tag can be moved; a commit cannot).
+name: terraform-local
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["infra-local/**", ".github/workflows/terraform-local.yml"]
+  push:
+    branches: [main]
+    paths: ["infra-local/**", ".github/workflows/terraform-local.yml"]
+
+permissions:
+  contents: read
+  pull-requests: write   # post the plan as a comment
+
+concurrency:
+  group: terraform-local-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash      # bash -eo pipefail: a failed command inside a pipe fails the step
+        working-directory: infra-local
+    env:
+      # terraform.tfvars is not committed, so CI passes the inputs as TF_VAR_ variables
+      TF_VAR_owner: ${{ github.repository_owner }}
+      TF_VAR_image: ghcr.io/jana-ashour/ai381-mlops   # my Lab 3 image (public package)
+      TF_VAR_image_tag: "651a073"                     # the commit that built it
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      - name: terraform init
+        run: terraform init
+
+      - name: terraform validate
+        run: terraform validate -no-color
+
+      - name: Security scan (Trivy, infrastructure as code)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          scan-type: config
+          scan-ref: infra-local
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "1"
+
+      - name: terraform plan
+        # CI has no copy of my laptop's state, so this plan shows what a fresh apply would create.
+        run: terraform plan -no-color -out=tfplan | tee plan.txt
+
+      - name: Post the plan on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "### Terraform plan for \`infra-local/\` at ${SHA::7}"
+            echo
+            echo "| fmt | validate | Trivy scan | plan |"
+            echo "|---|---|---|---|"
+            echo "| passed | passed | passed | $(grep -E '^(Plan:|No changes)' plan.txt || echo 'see below') |"
+            echo
+            echo "<details open><summary>Show the plan</summary>"
+            echo
+            echo '```terraform'
+            head -c 60000 plan.txt
+            echo '```'
+            echo "</details>"
+          } > comment.md
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"

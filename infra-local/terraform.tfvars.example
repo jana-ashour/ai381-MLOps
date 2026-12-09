@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (ignored by Git) and change what you need.
+owner     = "jana-ashour"
+prefix    = "ai381-jana-ashour"
+image     = "ghcr.io/jana-ashour/ai381-mlops"
+image_tag = "651a073"
+# Windows only (PowerShell or Git Bash). Leave it out in WSL, Linux and macOS:
+# docker_host = "npipe:////./pipe/docker_engine"
