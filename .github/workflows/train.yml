@@ -2,6 +2,8 @@
 # Red run = the gate blocked a model that is not good enough. That red run is what you show in your video.
 # "train and gate" is a required check on main, so it runs on EVERY pull request and always reports: a required check
 # behind a paths filter never reports on other pull requests (README, infra-local/) and blocks them forever.
+# src/app/ (the API around the model) is not a model change: retraining would give the same model, and the gate would
+# block it for not being better than itself.
 # When nothing that shapes the model changed, it passes with "no model change" instead of retraining the same model.
 # Pins are the same full commit SHAs as in ci.yml. Update them on purpose, never by accident.
 name: train-and-gate
@@ -11,7 +13,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ["src/**", "data/**", "scripts/**", "requirements*.txt", "artifacts/**"]
+    paths: ["src/train/**", "src/schema.py", "data/**", "scripts/**", "requirements*.txt", "artifacts/**"]
   workflow_dispatch:
 
 permissions:
@@ -38,7 +40,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then echo "model=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "Files changed by this pull request:"
           git diff --name-only "$BASE" "$GITHUB_SHA" | tee "$RUNNER_TEMP/changed.txt"
-          if grep -qE '^(src|data|scripts|artifacts)/|^requirements[^/]*\.txt$' "$RUNNER_TEMP/changed.txt"; then
+          if grep -qE '^(src/train|data|scripts|artifacts)/|^src/schema\.py$|^requirements[^/]*\.txt$' "$RUNNER_TEMP/changed.txt"; then
             echo "model=true" >> "$GITHUB_OUTPUT"
           else
             echo "model=false" >> "$GITHUB_OUTPUT"
@@ -84,7 +86,7 @@ jobs:
           {
             echo "### Gate"
             if [ "$MODEL" = "false" ]; then
-              echo "No change to \`src/\`, \`data/\`, \`scripts/\`, \`requirements*.txt\` or \`artifacts/\`: the model is the same as on main, so there is nothing to gate."
+              echo "No change to \`src/train/\`, \`src/schema.py\`, \`data/\`, \`scripts/\`, \`requirements*.txt\` or \`artifacts/\`: the model is the same as on main, so there is nothing to gate."
             else
               echo "Batch \`${GITHUB_SHA::7}\`. See the step above for PROMOTED or BLOCKED."
               echo "To record a promotion, commit \`artifacts/champion.json\`, \`artifacts/metadata.json\` and \`artifacts/model.joblib\` from your own run of \`scripts/promote.py\`."
