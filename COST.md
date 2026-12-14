@@ -21,7 +21,7 @@ control plane, which Azure runs. Under load, six API pods may use up to 3 vCPU (
 What would change the total:
 
 - **Production uptime SLA** (Standard tier): $0.10 × 730 h = **+$73.00**.
-- **Smaller nodes** (`Standard_B2als_v2`, 4 GiB): $63.07 instead of $140.16, total **$96.58**, but memory gets tight at six pods.
+- **Smaller nodes** (`Standard_B2als_v2`, 4 GiB): $63.07 instead of $140.16, total **$96.59**, but memory gets tight at six pods.
 - **Azure Managed Prometheus** instead of our own: $0.16 per 10 million samples. Our Prometheus stores about 1,860 samples a
   second, 4.9 billion a month, so **+$78**. Only 1% of that is the churn API; the rest is the default cluster metrics.
 - The price list also has a "FreeTierInfrastructureCost" meter ($0.05/h, since October 2026). The AKS pricing page still says the
@@ -37,7 +37,7 @@ GiB-seconds and 2 million requests each month are free. The load balancer and HT
 | One replica, 2 hours a day, zero the rest of the time | **$0.00** (inside the free grant) |
 | One replica busy all month | $47.63 |
 | Two replicas busy all month (our HPA minimum) | $102.82 |
-| Four replicas busy all month | $213.20 |
+| Four replicas busy all month | $213.19 |
 
 ## When each one wins
 
