@@ -106,3 +106,10 @@ k6 run -e URL=http://localhost:8888 loadtest/k6.js
 | Requests per second | about 77 with two pods, about 218 with six |
 | Errors | 1 in 23,115 |
 | p95 latency | **393 ms: the 300 ms target is missed**, because two pods are saturated until the new ones are ready |
+
+**Rollouts**, measured the same day: 40 requests a second through the Gateway during three rollouts in a row.
+
+| | Failed requests |
+|---|---|
+| Without `preStop` | 79 of 4,001 (1.97%, enough to break the 99% SLO) |
+| With a 5-second `preStop` pause | 0 of 4,001 |
