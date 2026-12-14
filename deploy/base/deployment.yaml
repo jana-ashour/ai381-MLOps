@@ -7,6 +7,7 @@ spec:
   # No "replicas" on purpose: the HPA owns that number (2 to 6). If Git also said "replicas: 2",
   # Argo CD's selfHeal would undo every scale-up, because it would look like drift from Git.
   revisionHistoryLimit: 5
+  progressDeadlineSeconds: 120   # a stuck rollout is reported as failed after 2 minutes (the default is 10)
   strategy:
     type: RollingUpdate
     rollingUpdate: {maxUnavailable: 0, maxSurge: 1}   # a bad version never replaces a healthy one
@@ -29,6 +30,8 @@ spec:
           resources:
             requests: {cpu: 100m, memory: 256Mi}   # what the scheduler reserves; the HPA's 60% is of this CPU
             limits: {cpu: 500m, memory: 512Mi}     # over the CPU limit = slowed down; over memory = killed
+          lifecycle:                        # keep serving for 5 s while the Gateway stops sending traffic here
+            preStop: {sleep: {seconds: 5}}
           startupProbe:                     # up to 60 s to load the model before the other probes start
             httpGet: {path: /health, port: http}
             periodSeconds: 2
