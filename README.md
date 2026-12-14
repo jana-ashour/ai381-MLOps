@@ -65,4 +65,44 @@ State is a local file (`terraform.tfstate`), ignored by Git together with `*.tfv
 | Image already on the laptop (`keep_locally = true`) | 9.0 s |
 | Cold, image pulled again from GHCR | 38.8 s (33 s of it is the pull) |
 
+## Lab 5: Kubernetes, GitOps and observability
 
+| Path | What it holds |
+|---|---|
+| `deploy/base/` | What Argo CD keeps in the cluster: Deployment (probes, limits, non-root), Service, HPA, Gateway and HTTPRoute, ServiceMonitor |
+| `deploy/platform/gatewayclass.yaml` | Applied once per cluster: the Envoy `GatewayClass`, with a ClusterIP service because minikube has no load balancer |
+| `deploy/argocd/application.yaml` | The Argo CD application: this repository, `main`, `deploy/base`, self-heal and prune on |
+| `.github/workflows/gitops-bump.yml` | After `ci` publishes an image from `main`, commits its tag to `deploy/base/kustomization.yaml` |
+| `monitoring/values.yaml`, `monitoring/dashboard.json` | Prometheus and Grafana settings, and the four-panel dashboard |
+| `monitoring/slo-rules.yaml` | The SLO (99% success, p95 under 300 ms) and its two alerts |
+| `loadtest/k6.js` | The load test: up to 60 users for 3 minutes |
+| `drift/drift_report.py`, `drift/drift_report.html` | The Evidently drift report on shifted requests |
+| `COST.md` | The monthly cost on AKS, compared with Container Apps |
+
+```bash
+minikube start -p lab5 --driver=docker --cpus=4 --memory=6g --addons=metrics-server && minikube profile lab5
+helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version v1.9.2 -n envoy-gateway-system --create-namespace --wait
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f monitoring/values.yaml --wait
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.4/manifests/install.yaml
+kubectl apply -f deploy/platform/gatewayclass.yaml
+kubectl apply -f deploy/argocd/application.yaml          # Argo CD deploys the rest from main
+kubectl apply -f monitoring/slo-rules.yaml               # once the churn namespace exists
+kubectl -n monitoring create configmap churn-dashboard --from-file=monitoring/dashboard.json
+kubectl -n monitoring label configmap churn-dashboard grafana_dashboard=1
+```
+
+**Load test** (through the Gateway, so every pod gets traffic), measured on my laptop on 14 Dec 2026:
+
+```bash
+kubectl -n envoy-gateway-system port-forward $(kubectl -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=churn-gateway -o name) 8888:80 &
+k6 run -e URL=http://localhost:8888 loadtest/k6.js
+```
+
+| | Result |
+|---|---|
+| HPA | 2 to 6 pods, about 90 seconds after the load starts (minikube's metrics-server samples once a minute) |
+| Requests per second | about 77 with two pods, about 218 with six |
+| Errors | 1 in 23,115 |
+| p95 latency | **393 ms: the 300 ms target is missed**, because two pods are saturated until the new ones are ready |

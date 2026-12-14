@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: churn-api
+  labels: {app: churn-api}
+spec:
+  # No "replicas" on purpose: the HPA owns that number (2 to 6). If Git also said "replicas: 2",
+  # Argo CD's selfHeal would undo every scale-up, because it would look like drift from Git.
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}   # a bad version never replaces a healthy one
+  selector:
+    matchLabels: {app: churn-api}
+  template:
+    metadata:
+      labels: {app: churn-api}
+    spec:
+      automountServiceAccountToken: false   # the API never talks to Kubernetes, so it gets no credentials
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001                    # the same user the Dockerfile creates
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: churn-api                  # kustomize replaces this with the GHCR image and tag
+          ports:
+            - {name: http, containerPort: 8000}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}   # what the scheduler reserves; the HPA's 60% is of this CPU
+            limits: {cpu: 500m, memory: 512Mi}     # over the CPU limit = slowed down; over memory = killed
+          startupProbe:                     # up to 60 s to load the model before the other probes start
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:                   # failing = no traffic, but the pod is not restarted
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:                    # failing 3 times = restart the container
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}

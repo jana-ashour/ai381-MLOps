@@ -1,0 +1,34 @@
+# Lab 5: after ci publishes a new image from main, write its tag into deploy/ as one commit.
+# Argo CD watches that folder, so this commit IS the deployment.
+name: gitops-bump
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: gitops-bump      # two releases at once would race to push to main
+jobs:
+  bump:
+    # ci also runs on pull requests, where it publishes nothing. "branches: [main]" does not exclude a
+    # pull request from a fork whose branch is called main, so check the event too.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ secrets.GITOPS_TOKEN || github.token }}   # main is protected: the default token cannot push
+      - name: Point deploy/ at the new image
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sed -i -E "s#^(\s*newName:).*#\1 ${IMAGE}#; s#^(\s*newTag:).*#\1 \"${SHA::7}\"#" deploy/base/kustomization.yaml
+          if git diff --quiet; then echo "deploy/ already points at ${SHA::7}"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "deploy: churn-api ${SHA::7}"
+          git push
