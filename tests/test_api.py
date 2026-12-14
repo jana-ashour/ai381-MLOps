@@ -1,5 +1,7 @@
 """API contract tests: what callers of the service can rely on."""
 
+from fastapi.testclient import TestClient
+
 
 def test_health_reports_model_version(client):
     r = client.get("/health")
@@ -47,3 +49,17 @@ def test_metrics_endpoint_exposes_prometheus_metrics(client, customer):
     text = client.get("/metrics").text
     assert "http_requests_total" in text
     assert "churn_prediction_probability_bucket" in text
+
+
+def test_a_crash_is_counted_as_a_500(client, customer, monkeypatch):
+    """The error-rate panel and the availability SLO read this counter, so a crash has to show up in it."""
+    import src.app.main as main
+
+    class BrokenModel:
+        def predict_proba(self, X):
+            raise RuntimeError("broken on purpose")
+
+    monkeypatch.setattr(main, "model", BrokenModel())
+    crashing = TestClient(main.app, raise_server_exceptions=False)
+    assert crashing.post("/predict", json=customer).status_code == 500
+    assert 'http_requests_total{path="/predict",status="500"} 1.0' in client.get("/metrics").text
