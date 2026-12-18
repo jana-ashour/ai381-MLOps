@@ -13,4 +13,4 @@ resources:
 images:
   - name: churn-api
     newName: ghcr.io/jana-ashour/ai381-mlops
-    newTag: "ab12ea4"
+    newTag: "this-tag-does-not-exist"
