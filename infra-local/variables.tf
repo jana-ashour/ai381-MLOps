@@ -44,7 +44,7 @@ variable "container_port" {
 variable "memory_mb" {
   description = "Memory limit for the container, in MB"
   type        = number
-  default     = 512
+  default     = 384
 
   validation {
     condition     = var.memory_mb >= 256 && var.memory_mb <= 2048
