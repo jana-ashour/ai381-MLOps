@@ -71,3 +71,12 @@ Cost per million tokens = price per hour ÷ (tokens per second × 3600) × 1,000
 - Cold start: the container answered `/v1/models` 6 seconds after `docker run`, and the first answer took another 23 seconds
   while the model loaded into memory. The image was already on my laptop; in the cloud a cold start also has to pull the 12.5 GB
   image. Scale to zero costs nothing while idle, but the first request after an idle period waits for that whole cold start.
+- Hosted API instead of our own server: we pay $0.216 for every hour the container is up, however few tokens it produces,
+  so $21.82 per million tokens is our best case, with the server busy all the time. A hosted API is cheaper whenever its
+  price per million tokens is below that, and by a wide margin at low or bursty traffic. As a reference point, a small hosted
+  model such as GPT-4o mini was listed at about $0.60 per million output tokens (third-party price trackers, read on
+  25 Dec 2026; check the provider's own price page before quoting it). Our own server only wins with steady, high traffic on
+  faster hardware than 2 vCPU, or when the questions and documents must not leave our infrastructure.
+
+Token usage and latency are on the Grafana dashboard (`monitoring/dashboard.json`): the panels "LLM tokens per second" and
+"LLM request latency p95" read the gateway's `/metrics`, which Prometheus scrapes through `monitoring/values-llm.yaml`.
