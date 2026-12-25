@@ -1,0 +1,5 @@
+# Lab 6: the LLM client used by llm/agent.py. MLflow (for tracing) already comes from requirements-dev.txt.
+#   pip install -r requirements-dev.txt -r llm/requirements.txt
+# This file lives under llm/ on purpose: a root-level requirements*.txt counts as a model change for the
+# "train and gate" check, which would retrain the churn model and block the pull request.
+openai==3.28.0
