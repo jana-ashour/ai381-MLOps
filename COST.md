@@ -47,3 +47,36 @@ AKS wins once about four replicas are busy all month, or when several services s
 whether they run one service or ten.
 AKS also wins when we need what this lab uses: Argo CD, our own Prometheus rules and the Gateway API; the hidden cost is the time
 somebody spends upgrading and watching the cluster.
+
+## Lab 6: the LLM, my laptop next to the cloud size
+
+Measured on 25 Dec 2026 with `python -m llm.benchmark` (8 requests per level, at most 128 tokens each), both served by Ollama.
+
+| Where | Model | Concurrency | TTFT median | TTFT worst | Tokens/s (all requests) | Cost while running | $ per 1M tokens |
+|---|---|---|---|---|---|---|---|
+| My laptop, RTX 4050 Laptop GPU (6 GB) | `qwen3:4b-instruct` | 1 | 0.05 s | 0.06 s | 22.2 | electricity only | about 0 |
+| My laptop, RTX 4050 Laptop GPU (6 GB) | `qwen3:4b-instruct` | 4 | 0.17 s | 0.23 s | 50.6 | electricity only | about 0 |
+| Cloud size, 2 vCPU / 4 GiB, CPU only | `qwen2.5:3b` | 1 | 0.59 s | 0.99 s | 1.8 | $0.216 per hour | $32.69 |
+| Cloud size, 2 vCPU / 4 GiB, CPU only | `qwen2.5:3b` | 4 | 71.84 s | 73.40 s | 2.7 | $0.216 per hour | $21.82 |
+
+How the cloud-size run was done (Part 2, Option B): the `llm-image` workflow built `ghcr.io/jana-ashour/ai381-mlops-llm:c1a93a0`
+and pushed it to GHCR, and I ran that image on my laptop with `--cpus 2 --memory 4g`, the size I would rent.
+$0.216 per hour is the lab's price for Azure Container Apps at 2 vCPU and 4 GiB while running.
+Cost per million tokens = price per hour ÷ (tokens per second × 3600) × 1,000,000.
+
+- On the laptop, Ollama reports the model as 23% CPU / 77% GPU: with four parallel slots it needs 5.4 GB and does not fit
+  completely in 6 GB of GPU memory, so four requests at once give about 2.3 times the throughput, not 4 times.
+- At the cloud size the image serves two requests at a time, so at concurrency 4 the other two wait in a queue:
+  the median time to first token goes from 0.59 s to about 72 s, while total throughput only rises from 1.8 to 2.7 tokens per second.
+- Cold start: the container answered `/v1/models` 6 seconds after `docker run`, and the first answer took another 23 seconds
+  while the model loaded into memory. The image was already on my laptop; in the cloud a cold start also has to pull the 12.5 GB
+  image. Scale to zero costs nothing while idle, but the first request after an idle period waits for that whole cold start.
+- Hosted API instead of our own server: we pay $0.216 for every hour the container is up, however few tokens it produces,
+  so $21.82 per million tokens is our best case, with the server busy all the time. A hosted API is cheaper whenever its
+  price per million tokens is below that, and by a wide margin at low or bursty traffic. As a reference point, a small hosted
+  model such as GPT-4o mini was listed at about $0.60 per million output tokens (third-party price trackers, read on
+  25 Dec 2026; check the provider's own price page before quoting it). Our own server only wins with steady, high traffic on
+  faster hardware than 2 vCPU, or when the questions and documents must not leave our infrastructure.
+
+Token usage and latency are on the Grafana dashboard (`monitoring/dashboard.json`): the panels "LLM tokens per second" and
+"LLM request latency p95" read the gateway's `/metrics`, which Prometheus scrapes through `monitoring/values-llm.yaml`.
