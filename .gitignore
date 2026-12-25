@@ -28,3 +28,4 @@ tfplan
 *.tfplan
 backend.hcl
 crash.log
+llm/.env
